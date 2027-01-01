@@ -47,6 +47,16 @@ object JabraManager {
     @Volatile var mode: AncMode? = null; private set
     @Volatile var battery: Battery? = null; private set
 
+    /** Raw action byte per slot; empty until read, and on buds without topic 139a. */
+    @Volatile var buttons: Map<ButtonSlot, Int> = emptyMap(); private set
+    /** null until read, and on buds without topic 1392. */
+    @Volatile var inEar: Boolean? = null; private set
+
+    /** Written but not confirmed by the buds yet. */
+    @Volatile var pendingButton: ButtonSlot? = null; private set
+    @Volatile var pendingInEar = false; private set
+    private val clearPending = Runnable { settlePending(); notifyChanged() }
+
     /** Mode waiting for the connection to come up, for UI feedback. */
     val queuedMode: AncMode? get() = pendingMode
     @Volatile var device: BluetoothDevice? = null; private set
@@ -192,6 +202,9 @@ object JabraManager {
         if (target.address != device?.address) {
             rfcomm?.close()
             rfcomm = null
+            // another pair: nothing we know about the old one applies
+            buttons = emptyMap()
+            inEar = null
         }
         device = target
         deviceName = target.name ?: target.address
@@ -207,11 +220,17 @@ object JabraManager {
                 // the buds repeat the record several times per change
                 if (b != battery) {
                     battery = b
-                    log("battery: left(04)=${b.left ?: "?"}% right(05)=${b.right ?: "?"}% " +
-                        "case(15)=${b.case ?: "?"}%")
+                    log("battery: left=${b.left ?: "?"}% right=${b.right ?: "?"}% " +
+                        "case=${b.case ?: "?"}%")
                     notifyChanged()
                 }
-            }
+            },
+            onButtons = { b ->
+                buttons = buttons + b
+                if (b.containsKey(pendingButton)) pendingButton = null
+                notifyChanged()
+            },
+            onInEar = { on -> inEar = on; pendingInEar = false; notifyChanged() }
         ).also { rfcomm = it }
 
         log("selecting ${deviceName}")
@@ -220,7 +239,9 @@ object JabraManager {
 
     private fun onLinkState(s: ConnState) {
         setState(s)
+        if (s != ConnState.CONNECTED) settlePending()
         if (s == ConnState.CONNECTED) {
+            main.postDelayed({ if (isConnected) readSettings() }, 600)
             pendingMode?.let { m ->
                 pendingMode = null
                 // give the session init frames a moment to go out first
@@ -317,6 +338,38 @@ object JabraManager {
     fun readMode() { rfcomm?.readMode() }
 
     fun readBattery() { rfcomm?.readBattery() }
+
+    // ---------- earbud settings ----------
+
+    fun readSettings() { if (isConnected) rfcomm?.readSettings() }
+
+    // No optimistic update for these: the old value stays until the buds
+    // have confirmed the new one.
+
+    fun setButton(slot: ButtonSlot, action: ButtonAction) {
+        if (!isConnected) return
+        pendingButton = slot
+        awaitConfirmation()
+        rfcomm?.setButton(slot, action)
+    }
+
+    fun setInEar(on: Boolean) {
+        if (!isConnected) return
+        pendingInEar = true
+        awaitConfirmation()
+        rfcomm?.setInEar(on)
+    }
+
+    private fun awaitConfirmation() {
+        main.removeCallbacks(clearPending)
+        main.postDelayed(clearPending, 4000)   // never answered: show the old value again
+        notifyChanged()
+    }
+
+    private fun settlePending() {
+        pendingButton = null
+        pendingInEar = false
+    }
 
     // ---------- diagnostics ----------
 

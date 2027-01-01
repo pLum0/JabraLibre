@@ -13,6 +13,7 @@ you never have to open the app at all.
 <ul>
   <li>Switch Noise Cancelling / HearThrough / Off, from the app or a Quick Settings tile</li>
   <li>Shows all three battery levels separately: left bud, right bud and charging case</li>
+  <li>Choose what one, two or three presses do on each earbud; switch in-ear detection</li>
   <li>Picks up mode changes you make with the earbud button</li>
   <li>Reconnects on its own when you take the buds out of the case</li>
   <li>Says plainly when the buds are not reachable instead of pretending</li>

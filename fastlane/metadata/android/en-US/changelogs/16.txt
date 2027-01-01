@@ -1,0 +1,4 @@
+New: choose what one, two or three presses do on each earbud, separately for
+media, incoming calls and active calls. In-ear detection can be switched on and
+off. Both are under "Earbud settings" if your earbuds support them. Fixed: the
+left and right battery levels could be swapped.

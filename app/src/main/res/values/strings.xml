@@ -41,4 +41,33 @@
     <string name="bat_percent">%1$d\u202f%%</string>
     <string name="state_unavailable">Earbuds not connected</string>
     <string name="state_bt_off">Bluetooth is off</string>
+
+    <!-- earbud settings -->
+    <string name="action_back">Back</string>
+    <string name="settings_title">Earbud settings</string>
+    <string name="settings_buttons">Buttons</string>
+    <string name="side_left">Left earbud</string>
+    <string name="side_right">Right earbud</string>
+    <string name="situation_media">Media</string>
+    <string name="situation_incoming">Incoming call</string>
+    <string name="situation_active">In a call</string>
+    <string name="press_once">Press once</string>
+    <string name="press_twice">Press twice</string>
+    <string name="press_three">Press three times</string>
+    <string name="button_none">None</string>
+    <string name="button_play_pause">Play / pause</string>
+    <string name="button_next">Next track</string>
+    <string name="button_previous">Restart / previous track</string>
+    <string name="button_assistant">Voice assistant</string>
+    <string name="button_sound_mode">Switch sound mode</string>
+    <string name="button_reject">Reject call</string>
+    <string name="button_accept">Accept call</string>
+    <string name="button_accept_hold">Accept and hold current call</string>
+    <string name="button_end_call">End call</string>
+    <string name="button_hold">Hold call</string>
+    <string name="button_mute">Mute / unmute microphone</string>
+    <string name="button_sidetone">Sidetone on / off</string>
+    <string name="button_unknown">Unknown action (0x%1$02x)</string>
+    <string name="in_ear_title">In-ear detection</string>
+    <string name="in_ear_hint">Pauses playback when you take an earbud out</string>
 </resources>

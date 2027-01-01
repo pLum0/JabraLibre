@@ -13,6 +13,7 @@ Das funktioniert auch im Sperrbildschirm, die App muss man also nie öffnen.
 <ul>
   <li>Geräuschunterdrückung / HearThrough / Aus umschalten, in der App oder per Tile</li>
   <li>Zeigt alle drei Akkustände einzeln: linker Hörer, rechter Hörer, Ladeetui</li>
+  <li>Tastenbelegung je Ohrhörer festlegen (ein-, zwei-, dreimal drücken), In-Ear-Erkennung schalten</li>
   <li>Erkennt Moduswechsel, die man über die Taste am Ohrhörer macht</li>
   <li>Verbindet von selbst neu, wenn die Hörer aus dem Etui kommen</li>
   <li>Sagt klar, wenn die Hörer nicht erreichbar sind, statt etwas vorzutäuschen</li>

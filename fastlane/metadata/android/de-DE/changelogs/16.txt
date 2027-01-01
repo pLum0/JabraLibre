@@ -1,0 +1,4 @@
+Neu: Festlegen, was ein-, zwei- oder dreimaliges Drücken je Ohrhörer bewirkt,
+getrennt für Medien, eingehende und aktive Anrufe. In-Ear-Erkennung lässt sich
+ein- und ausschalten. Beides unter „Earbud-Einstellungen“, sofern die Ohrhörer
+es können. Behoben: linker und rechter Akkustand konnten vertauscht sein.

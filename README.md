@@ -37,6 +37,9 @@ Working prototype — protocol reverse-engineered from an HCI capture
 - [x] **Battery: all three levels** — left bud, right bud and charging case,
       separately (topic `1202`). Android itself only exposes one combined
       number, which is why a single level would not have been worth showing.
+- [x] **Button mapping** — what one, two or three presses do on each earbud, for
+      media, incoming calls and active calls (topic `139a`)
+- [x] **In-ear detection** on/off (topic `1392`)
 - [ ] **EQ with presets** — planned, low priority. Topic not identified yet.
 - ~~ANC strength~~ — dropped: the Elite 10 has no such setting in Sound+ either.
 - ~~Firmware update~~ — deliberately out of scope. Flashing belongs in the
@@ -107,20 +110,58 @@ changes:
 ^  ^        ^    ^^ ^^ ^^
 |  |        |    one entry per component: id, flags, percent
 |  |        number of entries that follow
-|  percent of the left bud
+|  percent of the primary bud
 flags
 ```
 
-Component ids are the ones topic `0228` enumerates (`04 05 15`): `04` left bud,
-`05` right bud (the address the phone is bonded to), `15` the charging case
-(index `15` of `0228` returns all zeros — the case has no Bluetooth address).
-The left bud's level sits in the record header rather than in an entry.
+The header level belongs to the **primary** bud, the one currently holding the
+link to the phone; entry `05` is the other bud and `15` the charging case. The
+primary role moves between the buds, and the two levels trade places when it
+does. Push class `07` on topic `0d4c` names the primary side (`00` left, `01`
+right) and is sent right after subscribing and whenever the role moves. Topic
+`0228` follows the same order: index `04` is the primary bud's Bluetooth
+address, `05` the other one's, `15` all zeros (the case has none).
 
 The Elite Active 75t answers a read without index (`46 12 02`) with a shorter
 record, type `ce`: `94 29 0e bf 01 | 15 00 64` — one bud level and the case.
 
 Verified against Sound+ with three different levels (85 / 90 / 80), and by
-putting the right bud into the case: only the `05` entry rose while it charged.
+putting the right bud into the case: only the `05` entry rose while it charged
+(the left bud was primary then).
+
+### Button mapping — topic `139a`
+
+```
+read a situation   47 139a <situation>                             → de, six 4-byte entries
+read one slot      49 139a <situation> <side> <presses>            → ca, one entry
+write one slot     8a 139a <situation> <side> <presses> <action>   → ca ff04 (ack)
+```
+
+| Field | Values |
+|---|---|
+| situation | `00` media, `01` incoming call, `02` active call |
+| side | `00` left, `01` right |
+| presses | `00` one, `01` two, `02` three |
+| action, media | `01` play/pause, `02` next, `03` restart/previous, `04` assistant, `05` sound mode |
+| action, incoming | `06` reject, `07` accept, `08` accept and hold the active call, `0b` mute, `0c` sidetone |
+| action, active | `09` end, `0a` hold, `0b` mute, `0c` sidetone |
+| action, any | `00` none |
+
+Found on the Elite 10. In the Elite Active 75t capture Sound+ reads the slots
+one by one (`49`) and gets the same layout and action codes; writing has not
+been seen there.
+
+Topic `139b` has the same layout and presumably holds the factory defaults.
+
+### In-ear detection — topic `1392`
+
+Read with `46`, write with `87`: `01` on, `00` off.
+
+### Acks
+
+A write is answered by `ca ff 04 09 <seq> …`, an error by `cb fe <code> 04 09 <seq> …`
+(code `fa` on the Elite 10, `f3` on the 75t).
+Both echo the start of the request, so the sequence number is what identifies it.
 
 ### Identity — topic `02xx`
 

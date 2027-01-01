@@ -28,6 +28,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".EarbudSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
         <!-- Quick Settings tile: cycles ANC / HearThrough / Off in one tap -->
         <service
             android:name=".ModeTileService"

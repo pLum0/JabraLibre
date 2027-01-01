@@ -30,4 +30,33 @@
     <string name="bat_case">ETUI</string>
     <string name="state_unavailable">Earbuds nicht verbunden</string>
     <string name="state_bt_off">Bluetooth ist aus</string>
+
+    <!-- earbud settings -->
+    <string name="action_back">Zurück</string>
+    <string name="settings_title">Earbud-Einstellungen</string>
+    <string name="settings_buttons">Tasten</string>
+    <string name="side_left">Linker Earbud</string>
+    <string name="side_right">Rechter Earbud</string>
+    <string name="situation_media">Medien</string>
+    <string name="situation_incoming">Eingehend</string>
+    <string name="situation_active">Im Anruf</string>
+    <string name="press_once">Einmal drücken</string>
+    <string name="press_twice">Zweimal drücken</string>
+    <string name="press_three">Dreimal drücken</string>
+    <string name="button_none">Keine</string>
+    <string name="button_play_pause">Wiedergabe / Pause</string>
+    <string name="button_next">Nächster Titel</string>
+    <string name="button_previous">Titel neu starten / vorheriger</string>
+    <string name="button_assistant">Sprachassistent</string>
+    <string name="button_sound_mode">Sound-Modus wechseln</string>
+    <string name="button_reject">Anruf abweisen</string>
+    <string name="button_accept">Anruf annehmen</string>
+    <string name="button_accept_hold">Annehmen und aktiven Anruf halten</string>
+    <string name="button_end_call">Anruf beenden</string>
+    <string name="button_hold">Anruf halten</string>
+    <string name="button_mute">Mikrofon stummschalten / aktivieren</string>
+    <string name="button_sidetone">Rückhören ein / aus</string>
+    <string name="button_unknown">Unbekannte Aktion (0x%1$02x)</string>
+    <string name="in_ear_title">In-Ear-Erkennung</string>
+    <string name="in_ear_hint">Pausiert die Wiedergabe, wenn du einen Earbud herausnimmst</string>
 </resources>

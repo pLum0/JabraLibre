@@ -29,13 +29,16 @@ class JabraRfcomm(
     private val log: (String) -> Unit,
     private val onMode: (AncMode) -> Unit,
     private val onState: (ConnState) -> Unit = {},
-    private val onBattery: (Battery) -> Unit = {}
+    private val onBattery: (Battery) -> Unit = {},
+    private val onButtons: (Map<ButtonSlot, Int>) -> Unit = {},
+    private val onInEar: (Boolean) -> Unit = {}
 ) {
     companion object {
         // from the HCI capture: DLCI 0x3a -> server channel 29
         private val TOPIC_MODE = byteArrayOf(0x13, 0xbe.toByte())
         private val TOPIC_BATTERY = byteArrayOf(0x12, 0x02)
-        /** Length of the topic-1202 battery record (header 5 + 2 entries x 3). */
+        private val TOPIC_BUTTONS = byteArrayOf(0x13, 0x9a.toByte())
+        private val TOPIC_IN_EAR = byteArrayOf(0x13, 0x92.toByte())
         private val CHANNELS = intArrayOf(29, 28, 30)
 
         /**
@@ -83,6 +86,14 @@ class JabraRfcomm(
 
     /** Timestamp of the last mode write — transition pushes follow it. */
     private val lastModeWrite = AtomicLong(0)
+
+    /** What was sent under each sequence number; acks and errors only echo that. */
+    private class Request(val type: Int, val topic: Int, val payload: ByteArray)
+    private val requests = java.util.concurrent.ConcurrentHashMap<Int, Request>()
+
+    /** Only touched by the reader thread. */
+    private var batteryRecord: ByteArray? = null
+    private var primaryIsRight = false
 
     val isConnected: Boolean get() = socket?.isConnected == true
 
@@ -253,6 +264,9 @@ class JabraRfcomm(
         pkt[3] = type.toByte()
         pkt[4] = topic[0]; pkt[5] = topic[1]
         payload.copyInto(pkt, 6)
+        requests[pkt[2].toInt() and 0xff] = Request(
+            type, (topic[0].toInt() and 0xff) shl 8 or (topic[1].toInt() and 0xff), payload
+        )
         try {
             o.write(pkt); o.flush()
             if (!quiet) log(">> ${pkt.toHexString()}")
@@ -283,6 +297,34 @@ class JabraRfcomm(
     fun readBattery() {
         if (viaSpp) send(0x46, TOPIC_BATTERY)
         else send(0x47, TOPIC_BATTERY, byteArrayOf(0x01))
+    }
+
+    // ---- button mapping and in-ear detection ----
+
+    fun readSettings() {
+        // Slot by slot, as Sound+ does on connect: that is the form seen to work
+        // on both the Elite 10 and the Elite Active 75t.
+        for (situation in Situation.entries) for (side in Side.entries) for (presses in Presses.entries)
+            send(0x49, TOPIC_BUTTONS, byteArrayOf(
+                situation.wire.toByte(), side.wire.toByte(), presses.wire.toByte()
+            ))
+        send(0x46, TOPIC_IN_EAR)
+    }
+
+    fun setButton(slot: ButtonSlot, action: ButtonAction) = send(
+        0x8a, TOPIC_BUTTONS, byteArrayOf(
+            slot.situation.wire.toByte(), slot.side.wire.toByte(),
+            slot.presses.wire.toByte(), action.wire.toByte()
+        )
+    )
+
+    fun setInEar(on: Boolean) = send(0x87, TOPIC_IN_EAR, byteArrayOf(if (on) 1 else 0))
+
+    private fun rereadSetting(r: Request) {
+        when (r.topic) {
+            0x139a -> send(0x49, TOPIC_BUTTONS, r.payload.copyOf(3))
+            0x1392 -> send(0x46, TOPIC_IN_EAR)
+        }
     }
 
     // ---- protocol exploration (battery / EQ hunting) ----
@@ -365,6 +407,9 @@ class JabraRfcomm(
     // ---- receiving ----
 
     private fun startReader(input: InputStream) {
+        carry = ByteArray(0)
+        batteryRecord = null
+        primaryIsRight = false
         reader = Thread {
             val buf = ByteArray(1024)
             try {
@@ -384,64 +429,73 @@ class JabraRfcomm(
         reader?.start()
     }
 
-    /** Wireshark-verified: 09 04 00 09 0d4c 09 01 <mode> */
     private var carry = ByteArray(0)
 
+    /** Splits the stream into frames; the type byte says how long each one is. */
     private fun handle(chunk: ByteArray) {
-        var data = carry + chunk
+        val data = carry + chunk
         log("<< ${chunk.toHexString()}")
         var i = 0
-        while (i + 3 <= data.size) {
-            if (data[i] != 0x09.toByte() || data[i + 1] != 0x04.toByte()) { i++; continue }
+        while (i + 4 <= data.size) {
             val type = data[i + 3].toInt() and 0xff
-            when (type) {
-                0xc7 -> {                       // 09 04 seq c7 13be <value>
-                    if (i + 6 < data.size) {
-                        val topic = (data[i + 4].toInt() and 0xff) shl 8 or (data[i + 5].toInt() and 0xff)
-                        if (topic == 0x13be) {
-                            val v = data[i + 6].toInt() and 0xff
-                            AncMode.entries.firstOrNull { it.wire == v }
-                                ?.let { m -> ui.post { onMode(m) } }
-                        }
-                        i += 7
-                    } else { carry = data.copyOfRange(i, data.size); return }
+            val len = frameLen(type)
+            if (data[i] != 0x09.toByte() || data[i + 1] != 0x04.toByte() || len < 6) { i++; continue }
+            if (i + len > data.size) break       // the rest comes with the next read
+            val topic = (data[i + 4].toInt() and 0xff) shl 8 or (data[i + 5].toInt() and 0xff)
+            onFrame(type, topic, data.copyOfRange(i + 6, i + len))
+            i += len
+        }
+        carry = data.copyOfRange(i, data.size)
+    }
+
+    private fun onFrame(type: Int, topic: Int, payload: ByteArray) {
+        fun at(i: Int) = payload[i].toInt() and 0xff
+        when {
+            type == 0xc7 && topic == 0x13be ->
+                AncMode.entries.firstOrNull { it.wire == at(0) }?.let { m -> ui.post { onMode(m) } }
+
+            // push: 09 04 00 09 0d4c <class> 01 <value>
+            type == 0x09 && topic == 0x0d4c && at(1) == 0x01 -> when (at(0)) {
+                0x09 -> {
+                    val sinceOwnWrite = System.currentTimeMillis() - lastModeWrite.get()
+                    if (sinceOwnWrite < 1500) {
+                        log("push ignored (transition status after our own write)")
+                    } else {
+                        AncMode.entries.firstOrNull { it.wire == at(2) }
+                            ?.let { m -> ui.post { onMode(m) } }
+                    }
                 }
-                0x09 -> {                        // push: 09 04 00 09 0d4c 09 01 <mode>
-                    if (i + 8 < data.size) {
-                        if ((data[i + 4].toInt() and 0xff) == 0x0d && (data[i + 5].toInt() and 0xff) == 0x4c
-                            && (data[i + 6].toInt() and 0xff) == 0x09 && (data[i + 7].toInt() and 0xff) == 0x01) {
-                            val v = data[i + 8].toInt() and 0xff
-                            val sinceOwnWrite = System.currentTimeMillis() - lastModeWrite.get()
-                            if (sinceOwnWrite < 1500) {
-                                log("push ignored (transition status after our own write)")
-                            } else {
-                                AncMode.entries.firstOrNull { it.wire == v }
-                                    ?.let { m -> ui.post { onMode(m) } }
-                            }
-                        }
-                        i += 9
-                    } else { carry = data.copyOfRange(i, data.size); return }
+                0x07 -> {
+                    primaryIsRight = at(2) == 0x01
+                    publishBattery()
                 }
-                // battery: 09 04 seq <type> 1202 <record>, reply (class 11) or push (class 00).
-                // Elite 10: d1/11 with an 11-byte record; Elite Active 75t: ce with 8 bytes.
-                0xd1, 0x11, 0xce, 0x0e -> {
-                    val len = frameLen(type)
-                    if (i + 5 < data.size) {
-                        val topic = (data[i + 4].toInt() and 0xff) shl 8 or (data[i + 5].toInt() and 0xff)
-                        if (topic == 0x1202) {
-                            if (i + len > data.size) {
-                                carry = data.copyOfRange(i, data.size); return
-                            }
-                            Battery.parse(data.copyOfRange(i + 6, i + len))
-                                ?.let { b -> ui.post { onBattery(b) } }
-                            i += len
-                        } else i += 4
-                    } else { carry = data.copyOfRange(i, data.size); return }
-                }
-                else -> i += 4   // ack/other: it is in the log
+            }
+
+            // reply (class 11) or push (class 00)
+            topic == 0x1202 -> { batteryRecord = payload; publishBattery() }
+
+            type and 0xc0 == 0xc0 && topic == 0x139a ->
+                ButtonSlot.parse(payload).let { b -> ui.post { onButtons(b) } }
+
+            type == 0xc7 && topic == 0x1392 -> (at(0) != 0).let { on -> ui.post { onInEar(on) } }
+
+            // write accepted: ff 04 09 <seq> … echoes the request. Read the
+            // value back, so that only what the buds confirmed is ever shown.
+            type == 0xca && topic == 0xff04 -> requests[at(1)]?.let { rereadSetting(it) }
+
+            // rejected: fe <code> 04 09 <seq> … echoes the request. Code fa on
+            // the Elite 10, f3 on the 75t.
+            type == 0xcb && topic shr 8 == 0xfe -> requests[at(2)]?.let { r ->
+                if (r.type and 0xc0 == 0x80) rereadSetting(r)
+                else if (r.topic == 0x139a || r.topic == 0x1392)
+                    log("topic ${"%04x".format(r.topic)} is not supported by these earbuds")
             }
         }
-        carry = if (i < data.size) data.copyOfRange(i, data.size) else ByteArray(0)
+    }
+
+    private fun publishBattery() {
+        val record = batteryRecord ?: return
+        Battery.parse(record, primaryIsRight)?.let { b -> ui.post { onBattery(b) } }
     }
 
     fun close() {

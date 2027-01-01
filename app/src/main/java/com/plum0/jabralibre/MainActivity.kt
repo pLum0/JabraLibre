@@ -146,6 +146,9 @@ class MainActivity : AppCompatActivity() {
             if (ensurePermission()) JabraManager.connect(this)
         }
 
+        findViewById<View>(R.id.settingsRow).setOnClickListener {
+            startActivity(Intent(this, EarbudSettingsActivity::class.java))
+        }
         findViewById<View>(R.id.diagHeader).setOnClickListener {
             setDiagnosticsOpen(diagPanel.visibility != View.VISIBLE)
         }
@@ -256,6 +259,9 @@ class MainActivity : AppCompatActivity() {
 
         renderBattery()
 
+        findViewById<View>(R.id.settingsRow).visibility =
+            if (JabraManager.buttons.isEmpty() && JabraManager.inEar == null) View.GONE else View.VISIBLE
+
         // The pill doubles as the device picker, so it stays visible (and says
         // so) even when no name matched — otherwise renamed earbuds would be
         // unreachable.
@@ -281,9 +287,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Component 04 -> left, component 05 -> right, component 15 -> case
-     * (verified against Sound+ with three different levels).
-     *
      * The cells are always on screen, showing placeholders until the first
      * record arrives, so nothing shifts around underneath the mode buttons.
      */
